@@ -1,0 +1,10 @@
+*.o
+*.crt
+*.key
+*.pem
+udp
+tun_client
+tun_server
+tun_server_multi
+users_temporary_password_hash
+.DS_Store

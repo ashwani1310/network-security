@@ -60,8 +60,8 @@ static char CLI_CERTF[] = "client.crt";
 static char CLI_KEYF[] = "client.key";
 static char CACERT[] = "ca.crt";
 // certificate for server / client side
-static char SER_CERT_PASS[] = "ashwani";
-static char CLI_CERT_PASS[] = "ashwani";
+// environment variable holding the private key passphrase
+#define KEY_PASS_ENV "VPN_KEY_PASSPHRASE"
 // common names
 static char SER_CERT_CN[] = "SERVER";
 static char CLI_CERT_CN[] = "CLIENT";
@@ -165,18 +165,18 @@ int do_crypt(unsigned char *key, unsigned char * iv, char * packet, int *l, int 
    	 printf("\n");
     }
 
-    EVP_CIPHER_CTX ctx;
-    EVP_CIPHER_CTX_init(&ctx);
-    EVP_CipherInit_ex(&ctx, EVP_aes_128_cbc(), NULL, key, iv, do_encrypt);
+    EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+    if (ctx == NULL) return 0;
+    EVP_CipherInit_ex(ctx, EVP_aes_128_cbc(), NULL, key, iv, do_encrypt);
 
-    if(!EVP_CipherUpdate(&ctx, outbuf, &outlen, input, inlen)) {
+    if(!EVP_CipherUpdate(ctx, outbuf, &outlen, input, inlen)) {
    	 /* Error */
-   	 EVP_CIPHER_CTX_cleanup(&ctx);
+   	 EVP_CIPHER_CTX_free(ctx);
    	 return 0;
     }
-    if(!EVP_CipherFinal_ex(&ctx, outbuf + outlen, &tmplen)) {
+    if(!EVP_CipherFinal_ex(ctx, outbuf + outlen, &tmplen)) {
    	 /* Error */
-   	 EVP_CIPHER_CTX_cleanup(&ctx);
+   	 EVP_CIPHER_CTX_free(ctx);
    	 return 0;
     }
     outlen += tmplen;
@@ -187,7 +187,7 @@ int do_crypt(unsigned char *key, unsigned char * iv, char * packet, int *l, int 
     }
     memcpy(packet, outbuf, outlen);    // update packet
     *l = outlen;
-    EVP_CIPHER_CTX_cleanup(&ctx);
+    EVP_CIPHER_CTX_free(ctx);
     return 1;    // return as successful
 }
 
@@ -356,7 +356,12 @@ void setup_session(int *sd, int listen_port, char* commonName, unsigned char* ke
     
     int is_user_verified = 0;
 
-    keyXchange_setupCTX(SER_CERTF, SER_KEYF, SSLv23_server_method(), &ctx, SER_CERT_PASS);
+    char *key_pass = getenv(KEY_PASS_ENV);
+    if (key_pass == NULL) {
+        fprintf(stderr, "Set %s to the private key passphrase.\n", KEY_PASS_ENV);
+        exit(1);
+    }
+    keyXchange_setupCTX(SER_CERTF, SER_KEYF, SSLv23_server_method(), &ctx, key_pass);
 
     ssl_connect = SSL_new(ctx);
     SSL_set_fd(ssl_connect, *sd);
